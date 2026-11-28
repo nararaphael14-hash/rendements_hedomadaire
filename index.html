@@ -694,6 +694,8 @@ function tSynth(r){
    +'<div class="panel"><h2><span class="pill p-vert">Prime atteinte</span> Superviseurs</h2>'+byDep(ps,function(x){return '<span class="chip">'+esc(x.s)+' · '+f1(x.note)+'</span>'})+'</div></div>';
   h+='<div class="two"><div class="panel"><h2><span class="pill p-jaune">Prime en cours</span> Agents</h2>'+byDep(att,function(a){return chipJ(esc(a.a)+' · '+f1(a.note))})+'</div>'
    +'<div class="panel"><h2><span class="pill p-jaune">Prime en cours</span> Superviseurs</h2>'+byDep(psj,function(x){return chipJ(esc(x.s)+' · '+f1(x.note))})+'</div></div>';
+  var BT=bestByTeam(r,"");
+  h+='<div class="panel"><h2>Meilleur agent par équipe <span class="sub">'+BT.length+' équipe(s)</span></h2><div class="scroll"><table><thead><tr><th>Département</th><th>Équipe</th><th>Meilleur agent</th><th class="num">Superficie (ha) / objectif</th><th class="num">Taux</th><th class="num">PVCL terminés</th><th class="num">RDC terminés</th><th>Statut</th></tr></thead><tbody>'+bestTeamRows(BT)+'</tbody></table></div><div class="sub">⏳ Provisoire : aucun agent de l’équipe n’a atteint les 3 objectifs ; le premier au classement (note puis taux) est affiché.</div></div>';
   h+='<div class="panel"><h2><span class="pill p-jaune">Prime en cours</span> Agents ('+att.length+')</h2><div class="sub">Superficie atteinte, PVCL et RDC engagés (terminés ou en cours) mais pas tous terminés. À solder avant le '+fdmy(r.fin)+'.</div>';
   if(!att.length)h+='<div class="empty">Aucun agent en cours.</div>';
   else{h+='<div class="scroll"><table><thead><tr><th>Agent</th><th>Équipe</th><th>Dép.</th><th class="num">Superficie (ha)</th><th class="num">PVCL</th><th class="num">RDC</th><th class="num">Note</th></tr></thead><tbody>';
@@ -998,6 +1000,12 @@ function barList(items){
   return '<div class="bl">'+items.map(function(i){return '<div class="bli"><span class="bl-l">'+esc(i.l)+'</span><span class="bl-b"><i style="width:'+(mx?i.v/mx*100:0)+'%"></i></span><span class="bl-v">'+i.v+'</span></div>'}).join("")+'</div>';
 }
 /* ---------- primes : toutes les semaines ---------- */
+function bestByTeam(r,dep){
+  var g={};r.agents.forEach(function(a){if(dep&&a.d!==dep)return;var k=a.d+"|"+a.s;(g[k]=g[k]||[]).push(a)});
+  return Object.keys(g).map(function(k){var L=g[k].slice().sort(function(x,y){return ((y.classe==="vert")-(x.classe==="vert"))||y.note-x.note||y.pct-x.pct});var b=L[0];return {a:b,n:L.length,prov:b.classe!=="vert"}})
+   .sort(function(x,y){return x.a.d<y.a.d?-1:x.a.d>y.a.d?1:(x.a.s<y.a.s?-1:1)});
+}
+function bestTeamRows(B,wk){return B.map(function(o){var a=o.a;return '<tr'+(o.prov?'':' style="background:var(--vert-bg)"')+'>'+(wk!==undefined?'<td>'+esc(wk)+'</td>':'')+'<td>'+esc(dn(a.d))+'</td><td>'+esc(a.s)+'</td><td class="nm">'+(o.prov?'⏳ ':'')+esc(a.a)+'</td><td class="num">'+f1(a.ha)+' / '+f0(a.obj)+'</td><td class="num"><b>'+Math.round(a.pct)+' %</b></td><td class="num">'+a.pt+'/'+a.n+'</td><td class="num">'+a.rt+'/'+a.n+'</td><td>'+(o.prov?'<span class="pill p-none">Provisoire</span>':'<span class="pill p-vert">Prime atteinte</span>')+'</td></tr>'}).join("")}
 var PRIME_X=null;
 function primeXls(){
   var X=PRIME_X;if(!X||!X.all.length){flash("Aucune prime à exporter pour ce filtre.","err");return}
@@ -1006,8 +1014,10 @@ function primeXls(){
   X.all.slice().sort(function(p,q){return (p.w<q.w?-1:p.w>q.w?1:0)||(p.c===q.c?0:(p.c==="prime"?-1:1))||q.a.note-p.a.note}).forEach(function(o){var a=o.a;A.push([wlabel(o.w),a.a,dn(a.d),a.s,Math.round(a.ha*100)/100,a.obj,Math.round(a.pct),a.pt,a.rt,a.n,o.c==="prime"?"Prime atteinte":"Prime en cours"])});
   var B=[["Agent","Département","Équipe","Primes atteintes","Primes en cours","Semaines"]];X.cum.forEach(function(g){B.push([g.a,dn(g.d),g.s,g.p,g.f,g.ws.join(" · ")])});
   var C=[["Semaine","Département","Superviseur (prime atteinte)"]].concat(X.sup);
+  var D=[["Semaine","Département","Équipe","Meilleur agent","Superficie (ha)","Objectif (ha)","Taux (%)","PVCL terminés","RDC terminés","Demandes","Statut"]];
+  (X.bt||[]).forEach(function(z){var a=z.o.a;D.push([z.w,dn(a.d),a.s,a.a,Math.round(a.ha*100)/100,a.obj,Math.round(a.pct),a.pt,a.rt,a.n,z.o.prov?"Provisoire":"Prime atteinte"])});
   var wb=XLSX.utils.book_new();
-  [["Primes par semaine",A,[18,34,14,26,14,12,9,13,13,10,16]],["Cumul par agent",B,[34,14,26,15,15,60]],["Primes superviseurs",C,[18,14,34]]].forEach(function(z){var ws=XLSX.utils.aoa_to_sheet(z[1]);ws["!cols"]=z[2].map(function(w){return {wch:w}});ws["!freeze"]={xSplit:0,ySplit:1};XLSX.utils.book_append_sheet(wb,ws,z[0])});
+  [["Primes par semaine",A,[18,34,14,26,14,12,9,13,13,10,16]],["Meilleur agent par équipe",D,[18,14,26,34,14,12,9,13,13,10,16]],["Cumul par agent",B,[34,14,26,15,15,60]],["Primes superviseurs",C,[18,14,34]]].forEach(function(z){var ws=XLSX.utils.aoa_to_sheet(z[1]);ws["!cols"]=z[2].map(function(w){return {wch:w}});ws["!freeze"]={xSplit:0,ySplit:1};XLSX.utils.book_append_sheet(wb,ws,z[0])});
   var d=new Date().toISOString().slice(0,10),nm="Primes_"+(X.dep||"TOUS")+"_"+d+".xlsx";
   var out=XLSX.write(wb,{bookType:"xlsx",type:"array"});
   Promise.resolve(saveFile(nm,new Uint8Array(out),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).then(function(){flash("Fichier Excel prêt : "+nm,"ok")},function(er){if(er&&er.code==="declined")return;flash("Export impossible : "+((er&&er.message)||er),"err")});
@@ -1051,6 +1061,9 @@ function tPrime(){
        return '<tr style="background:'+(o.c==="prime"?"var(--vert-bg)":"var(--jaune-bg)")+'"><td class="nm">'+esc(a.a)+'</td><td>'+esc(dn(a.d))+'</td><td>'+esc(a.s)+'</td><td class="num">'+f1(a.ha)+' / '+f0(a.obj)+'</td><td class="num"><b>'+Math.round(a.pct)+' %</b></td><td class="num">'+a.pt+'/'+a.n+'</td><td class="num">'+a.rt+'/'+a.n+'</td><td>'+pill(o.c)+'</td></tr>'}).join("")
      +'</tbody></table></div></div>';
   });
+  var BTW=[];W.slice().reverse().forEach(function(x){bestByTeam(x.r,dep).forEach(function(o){BTW.push({w:wlabel(x.k),o:o})})});
+  PRIME_X.bt=BTW;
+  h+='<div class="panel"><h2>Meilleur agent par équipe <span class="sub">par semaine</span></h2><div class="scroll"><table><thead><tr><th>Semaine</th><th>Département</th><th>Équipe</th><th>Meilleur agent</th><th class="num">Superficie (ha) / objectif</th><th class="num">Taux</th><th class="num">PVCL terminés</th><th class="num">RDC terminés</th><th>Statut</th></tr></thead><tbody>'+BTW.map(function(z){return bestTeamRows([z.o],z.w)}).join("")+'</tbody></table></div></div>';
   var C=Object.keys(cum).map(function(k){return cum[k]}).sort(function(a,b){return b.p-a.p||b.f-a.f||(a.a<b.a?-1:1)});
   h+='<div class="panel"><h2>Cumul par agent <span class="sub">toutes semaines</span></h2><div class="scroll"><table><thead><tr><th>Agent</th><th>Département</th><th>Équipe</th><th class="num">Primes atteintes</th><th class="num">Primes en cours</th><th>Semaines</th></tr></thead><tbody>'
    +C.map(function(g){return '<tr><td class="nm">'+esc(g.a)+'</td><td>'+esc(dn(g.d))+'</td><td>'+esc(g.s)+'</td><td class="num"><b>'+g.p+'</b></td><td class="num">'+g.f+'</td><td class="sub">'+esc(g.ws.join(" · "))+'</td></tr>'}).join("")+'</tbody></table></div></div>';
