@@ -695,7 +695,7 @@ function tSynth(r){
   h+='<div class="two"><div class="panel"><h2><span class="pill p-jaune">Prime en cours</span> Agents</h2>'+byDep(att,function(a){return chipJ(esc(a.a)+' · '+f1(a.note))})+'</div>'
    +'<div class="panel"><h2><span class="pill p-jaune">Prime en cours</span> Superviseurs</h2>'+byDep(psj,function(x){return chipJ(esc(x.s)+' · '+f1(x.note))})+'</div></div>';
   var BT=bestByTeam(r,"");
-  h+='<div class="panel"><h2>Meilleur agent par équipe <span class="sub">'+BT.length+' équipe(s)</span></h2><div class="scroll"><table><thead><tr><th>Département</th><th>Équipe</th><th>Meilleur agent</th><th class="num">Superficie (ha) / objectif</th><th class="num">Taux</th><th class="num">PVCL terminés</th><th class="num">RDC terminés</th><th>Statut</th></tr></thead><tbody>'+bestTeamRows(BT)+'</tbody></table></div><div class="sub">⏳ Provisoire : aucun agent de l’équipe n’a atteint les 3 objectifs ; le premier au classement (note puis taux) est affiché.</div></div>';
+  h+='<div class="panel"><h2>Meilleur agent par équipe <span class="sub">'+BT.length+' équipe(s)</span></h2><div class="scroll"><table><thead><tr><th>Département</th><th>Équipe</th><th>Meilleur agent</th><th class="num">Superficie (ha) / objectif</th><th class="num">Taux</th><th class="num">PVCL terminés</th><th class="num">RDC terminés</th><th>Statut</th></tr></thead><tbody>'+bestTeamRows(BT)+'</tbody></table></div><div class="sub">Meilleur agent parmi ceux de l’équipe ayant atteint l’objectif de superficie fixé (prime atteinte d’abord, puis note, puis taux).</div></div>';
   h+='<div class="panel"><h2><span class="pill p-jaune">Prime en cours</span> Agents ('+att.length+')</h2><div class="sub">Superficie atteinte, PVCL et RDC engagés (terminés ou en cours) mais pas tous terminés. À solder avant le '+fdmy(r.fin)+'.</div>';
   if(!att.length)h+='<div class="empty">Aucun agent en cours.</div>';
   else{h+='<div class="scroll"><table><thead><tr><th>Agent</th><th>Équipe</th><th>Dép.</th><th class="num">Superficie (ha)</th><th class="num">PVCL</th><th class="num">RDC</th><th class="num">Note</th></tr></thead><tbody>';
@@ -1002,10 +1002,13 @@ function barList(items){
 /* ---------- primes : toutes les semaines ---------- */
 function bestByTeam(r,dep){
   var g={};r.agents.forEach(function(a){if(dep&&a.d!==dep)return;var k=a.d+"|"+a.s;(g[k]=g[k]||[]).push(a)});
-  return Object.keys(g).map(function(k){var L=g[k].slice().sort(function(x,y){return ((y.classe==="vert")-(x.classe==="vert"))||y.note-x.note||y.pct-x.pct});var b=L[0];return {a:b,n:L.length,prov:b.classe!=="vert"}})
-   .sort(function(x,y){return x.a.d<y.a.d?-1:x.a.d>y.a.d?1:(x.a.s<y.a.s?-1:1)});
+  return Object.keys(g).map(function(k){var all=g[k],L=all.filter(function(a){return a.sup_ok}).sort(function(x,y){return ((y.classe==="vert")-(x.classe==="vert"))||y.note-x.note||y.pct-x.pct});
+    return {a:L[0]||null,d:all[0].d,s:all[0].s,n:all.length,ok:L.length,prov:L[0]?L[0].classe!=="vert":true}})
+   .sort(function(x,y){return x.d<y.d?-1:x.d>y.d?1:(x.s<y.s?-1:1)});
 }
-function bestTeamRows(B,wk){return B.map(function(o){var a=o.a;return '<tr'+(o.prov?'':' style="background:var(--vert-bg)"')+'>'+(wk!==undefined?'<td>'+esc(wk)+'</td>':'')+'<td>'+esc(dn(a.d))+'</td><td>'+esc(a.s)+'</td><td class="nm">'+(o.prov?'⏳ ':'')+esc(a.a)+'</td><td class="num">'+f1(a.ha)+' / '+f0(a.obj)+'</td><td class="num"><b>'+Math.round(a.pct)+' %</b></td><td class="num">'+a.pt+'/'+a.n+'</td><td class="num">'+a.rt+'/'+a.n+'</td><td>'+(o.prov?'<span class="pill p-none">Provisoire</span>':'<span class="pill p-vert">Prime atteinte</span>')+'</td></tr>'}).join("")}
+function btStat(o){return !o.a?"Aucun agent n’a atteint l’objectif":(o.prov?"Objectif atteint · prime en cours":"Prime atteinte")}
+function bestTeamRows(B,wk){return B.map(function(o){var a=o.a;if(!a)return '<tr>'+(wk!==undefined?'<td>'+esc(wk)+'</td>':'')+'<td>'+esc(dn(o.d))+'</td><td>'+esc(o.s)+'</td><td class="sub" colspan="5">Aucun agent n’a atteint l’objectif ('+o.n+' agent(s))</td><td><span class="pill p-none">—</span></td></tr>';
+  return '<tr'+(o.prov?'':' style="background:var(--vert-bg)"')+'>'+(wk!==undefined?'<td>'+esc(wk)+'</td>':'')+'<td>'+esc(dn(a.d))+'</td><td>'+esc(a.s)+'</td><td class="nm">'+esc(a.a)+'</td><td class="num">'+f1(a.ha)+' / '+f0(a.obj)+'</td><td class="num"><b>'+Math.round(a.pct)+' %</b></td><td class="num">'+a.pt+'/'+a.n+'</td><td class="num">'+a.rt+'/'+a.n+'</td><td>'+(o.prov?'<span class="pill p-jaune">Objectif atteint · prime en cours</span>':'<span class="pill p-vert">Prime atteinte</span>')+'</td></tr>'}).join("")}
 var PRIME_X=null;
 function primeXls(){
   var X=PRIME_X;if(!X||!X.all.length){flash("Aucune prime à exporter pour ce filtre.","err");return}
@@ -1015,7 +1018,7 @@ function primeXls(){
   var B=[["Agent","Département","Équipe","Primes atteintes","Primes en cours","Semaines"]];X.cum.forEach(function(g){B.push([g.a,dn(g.d),g.s,g.p,g.f,g.ws.join(" · ")])});
   var C=[["Semaine","Département","Superviseur (prime atteinte)"]].concat(X.sup);
   var D=[["Semaine","Département","Équipe","Meilleur agent","Superficie (ha)","Objectif (ha)","Taux (%)","PVCL terminés","RDC terminés","Demandes","Statut"]];
-  (X.bt||[]).forEach(function(z){var a=z.o.a;D.push([z.w,dn(a.d),a.s,a.a,Math.round(a.ha*100)/100,a.obj,Math.round(a.pct),a.pt,a.rt,a.n,z.o.prov?"Provisoire":"Prime atteinte"])});
+  (X.bt||[]).forEach(function(z){var a=z.o.a;if(!a){D.push([z.w,dn(z.o.d),z.o.s,"—","","","","","",z.o.n,btStat(z.o)]);return}D.push([z.w,dn(a.d),a.s,a.a,Math.round(a.ha*100)/100,a.obj,Math.round(a.pct),a.pt,a.rt,a.n,btStat(z.o)])});
   var wb=XLSX.utils.book_new();
   [["Primes par semaine",A,[18,34,14,26,14,12,9,13,13,10,16]],["Meilleur agent par équipe",D,[18,14,26,34,14,12,9,13,13,10,16]],["Cumul par agent",B,[34,14,26,15,15,60]],["Primes superviseurs",C,[18,14,34]]].forEach(function(z){var ws=XLSX.utils.aoa_to_sheet(z[1]);ws["!cols"]=z[2].map(function(w){return {wch:w}});ws["!freeze"]={xSplit:0,ySplit:1};XLSX.utils.book_append_sheet(wb,ws,z[0])});
   var d=new Date().toISOString().slice(0,10),nm="Primes_"+(X.dep||"TOUS")+"_"+d+".xlsx";
