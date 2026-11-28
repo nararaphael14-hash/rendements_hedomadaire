@@ -998,6 +998,20 @@ function barList(items){
   return '<div class="bl">'+items.map(function(i){return '<div class="bli"><span class="bl-l">'+esc(i.l)+'</span><span class="bl-b"><i style="width:'+(mx?i.v/mx*100:0)+'%"></i></span><span class="bl-v">'+i.v+'</span></div>'}).join("")+'</div>';
 }
 /* ---------- primes : toutes les semaines ---------- */
+var PRIME_X=null;
+function primeXls(){
+  var X=PRIME_X;if(!X||!X.all.length){flash("Aucune prime à exporter pour ce filtre.","err");return}
+  if(typeof XLSX==="undefined"){flash("Export Excel indisponible (bibliothèque non chargée).","err");return}
+  var A=[["Semaine","Agent","Département","Équipe","Superficie (ha)","Objectif (ha)","Taux (%)","PVCL terminés","RDC terminés","Demandes","Statut"]];
+  X.all.slice().sort(function(p,q){return (p.w<q.w?-1:p.w>q.w?1:0)||(p.c===q.c?0:(p.c==="prime"?-1:1))||q.a.note-p.a.note}).forEach(function(o){var a=o.a;A.push([wlabel(o.w),a.a,dn(a.d),a.s,Math.round(a.ha*100)/100,a.obj,Math.round(a.pct),a.pt,a.rt,a.n,o.c==="prime"?"Prime atteinte":"Prime en cours"])});
+  var B=[["Agent","Département","Équipe","Primes atteintes","Primes en cours","Semaines"]];X.cum.forEach(function(g){B.push([g.a,dn(g.d),g.s,g.p,g.f,g.ws.join(" · ")])});
+  var C=[["Semaine","Département","Superviseur (prime atteinte)"]].concat(X.sup);
+  var wb=XLSX.utils.book_new();
+  [["Primes par semaine",A,[18,34,14,26,14,12,9,13,13,10,16]],["Cumul par agent",B,[34,14,26,15,15,60]],["Primes superviseurs",C,[18,14,34]]].forEach(function(z){var ws=XLSX.utils.aoa_to_sheet(z[1]);ws["!cols"]=z[2].map(function(w){return {wch:w}});ws["!freeze"]={xSplit:0,ySplit:1};XLSX.utils.book_append_sheet(wb,ws,z[0])});
+  var d=new Date().toISOString().slice(0,10),nm="Primes_"+(X.dep||"TOUS")+"_"+d+".xlsx";
+  var out=XLSX.write(wb,{bookType:"xlsx",type:"array"});
+  Promise.resolve(saveFile(nm,new Uint8Array(out),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).then(function(){flash("Fichier Excel prêt : "+nm,"ok")},function(er){if(er&&er.code==="declined")return;flash("Export impossible : "+((er&&er.message)||er),"err")});
+}
 function tPrime(){
   var sv=[state.from,state.to,state.q];state.from="";state.to="";state.q="";
   var ws=weeksList().slice().reverse(),W=ws.map(function(k){var r=evaluer(k);return {k:k,r:r}}).filter(function(x){return x.r});
@@ -1012,6 +1026,9 @@ function tPrime(){
       if(c==="prime")g.p++;else g.f++;g.ws.push(wlabel(x.k)+(c==="prime"?" ✔":" …"));
     });
   });
+  var C0=Object.keys(cum).map(function(k){return cum[k]}).sort(function(a,b){return b.p-a.p||b.f-a.f||(a.a<b.a?-1:1)});
+  var supL=[];W.forEach(function(x){x.r.sups.forEach(function(q){if(q.classe==="vert"&&(!dep||q.d===dep))supL.push([wlabel(x.k),dn(q.d),q.s])})});
+  PRIME_X={all:all,cum:C0,sup:supL,dep:dep,st:st};
   var nP=all.filter(function(o){return o.c==="prime"}).length,nF=all.length-nP;
   var sup=0;W.forEach(function(x){x.r.sups.forEach(function(q){if(q.classe==="vert"&&(!dep||q.d===dep))sup++})});
   var h='<div class="cards kpis">'
@@ -1021,7 +1038,8 @@ function tPrime(){
    +'<div class="card"><div class="v">'+Object.keys(cum).length+'</div><div class="s">Agents concernés</div></div></div>';
   h+='<div class="panel"><div class="form4">'
    +'<div class="f"><label for="pDep">Département</label><select id="pDep"><option value="">Tous</option>'+Object.keys(state.cfg.obj).map(function(d){return '<option value="'+d+'"'+(dep===d?" selected":"")+'>'+esc(dn(d))+'</option>'}).join("")+'</select></div>'
-   +'<div class="f"><label for="pSt">Statut</label><select id="pSt"><option value="">Atteinte + en cours</option><option value="prime"'+(st==="prime"?" selected":"")+'>Prime atteinte</option><option value="cours"'+(st==="cours"?" selected":"")+'>Prime en cours</option></select></div></div>'
+   +'<div class="f"><label for="pSt">Statut</label><select id="pSt"><option value="">Atteinte + en cours</option><option value="prime"'+(st==="prime"?" selected":"")+'>Prime atteinte</option><option value="cours"'+(st==="cours"?" selected":"")+'>Prime en cours</option></select></div>'
+   +'<div class="f"><label>&nbsp;</label><button class="btn" type="button" id="btnPrimeXls">Télécharger en Excel</button></div></div>'
    +'<div class="sub"><b style="color:var(--vert)">Prime atteinte</b> (vert) : superficie atteinte + tous les PVCL et RDC terminés. <b style="color:var(--jaune)">Prime en cours</b> (jaune) : superficie atteinte + PVCL et RDC engagés (terminés ou en cours, aucun « à créer ») mais pas tous terminés. Toutes les semaines, indépendamment des filtres de date.</div></div>';
   if(!all.length)return h+'<div class="panel"><div class="empty">Aucun agent concerné pour ce filtre.</div></div>';
   var pill=function(c){return c==="prime"?'<span class="pill p-vert">Prime atteinte</span>':'<span class="pill p-jaune">Prime en cours</span>'};
@@ -1461,6 +1479,7 @@ view.addEventListener("click",function(e){
     if(ex){ex[1]=s0;ex[2]=e0}else state.cfg.weeks.push([w0[0],s0,e0]);
     state.cfg.weeks.sort(function(a,b){return a[1]<b[1]?-1:1});save();flash("Dates de la semaine mises à jour.","ok");render();return}
   if(t.dataset.edit!==undefined){state.edit=t.dataset.edit;render();var ep=document.querySelector("#edD");if(ep&&ep.scrollIntoView)ep.scrollIntoView({block:"center"});return}
+  if(t.id==="btnPrimeXls"){primeXls();return}
   if(t.id==="edCancel"){state.edit=null;render();return}
   if(t.id==="edDel"){state.rows=state.rows.filter(function(r){return r.n!==state.edit});state.edit=null;save();flash("Demande supprimée.","ok");render();return}
   if(t.id==="edSave"){
