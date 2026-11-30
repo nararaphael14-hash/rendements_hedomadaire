@@ -1011,21 +1011,33 @@ function bestTeamRows(B,wk){return B.map(function(o){var a=o.a;if(!a)return '<tr
   return '<tr'+(o.prov?'':' style="background:var(--vert-bg)"')+'>'+(wk!==undefined?'<td>'+esc(wk)+'</td>':'')+'<td>'+esc(dn(a.d))+'</td><td>'+esc(a.s)+'</td><td class="nm">'+esc(a.a)+'</td><td class="num">'+f1(a.ha)+' / '+f0(a.obj)+'</td><td class="num"><b>'+Math.round(a.pct)+' %</b></td><td class="num">'+a.pt+'/'+a.n+'</td><td class="num">'+a.rt+'/'+a.n+'</td><td>'+(o.prov?'<span class="pill p-jaune">Objectif atteint · prime en cours</span>':'<span class="pill p-vert">Prime atteinte</span>')+'</td></tr>'}).join("")}
 var PRIME_X=null;
 function primeXls(){
-  var X=PRIME_X;if(!X||!X.all.length){flash("Aucune prime à exporter pour ce filtre.","err");return}
+  var X=PRIME_X;if(!X||!X.W||!X.W.length){flash("Aucune donnée à exporter.","err");return}
   if(typeof XLSX==="undefined"){flash("Export Excel indisponible (bibliothèque non chargée).","err");return}
   var sv=[state.from,state.to,state.q];state.from="";state.to="";state.q="";
-  var PW={},PL=[];
-  var wk=function(w,a){var k=w+"|"+a.d+"|"+a.s+"|"+a.a;if(PW[k])return PW[k];var g=PW[k]={ha:0,n:0,pt:0,rt:0};rowsOf(w).forEach(function(r){if(r.sf||r.d!==a.d||r.s!==a.s||r.a!==a.a)return;g.ha+=r.ha;g.n++;if(r.p==="t")g.pt++;if(r.r==="t")g.rt++;PL.push([wlabel(w),r.dt?fdmy(r.dt):"",r.n,r.a,r.s,dn(r.d),Math.round(r.ha*10000)/10000,STT[r.p],STT[r.r]])});return g};
-  X.all.forEach(function(o){wk(o.w,o.a)});(X.bt||[]).forEach(function(z){if(z.o.a)wk(z.k,z.o.a)});
+  var dep=X.dep,st=X.st,PA=[],MB=[],BS=[],BASE=[],seen={};
+  var stats=function(w,a){var g={ha:0,n:0,pt:0,pe:0,pc:0,rt:0,re:0,rc:0,L:[]};rowsOf(w).forEach(function(r){if(r.sf||r.d!==a.d||r.s!==a.s||r.a!==a.a)return;g.ha+=r.ha;g.n++;g["p"+r.p]++;g["r"+r.r]++;g.L.push(r)});g.note=(a.obj?g.ha/a.obj*100:0);g.note=(g.note+(g.n?g.pt/g.n*100:0)+(g.n?g.rt/g.n*100:0))/3;g.vert=g.pe===0&&g.pc===0&&g.re===0&&g.rc===0&&g.n>0;g.cours=g.pc===0&&g.rc===0;return g};
+  var hd=function(w,a,g,stt,tag){return [wlabel(w),a.a,dn(a.d),a.s,Math.round(g.ha*100)/100,a.obj,a.obj?Math.round(g.ha/a.obj*100):0,g.pt,g.rt,g.n,stt,tag||""]};
+  var addBase=function(w,a,g){var k=w+"|"+a.d+"|"+a.s+"|"+a.a;if(seen[k])return;seen[k]=1;g.L.forEach(function(r){BASE.push([wlabel(w),r.dt?fdmy(r.dt):"",r.n,r.a,r.s,dn(r.d),Math.round(r.ha*10000)/10000,STT[r.p],STT[r.r]])})};
+  X.W.forEach(function(x){
+    var cand=x.r.agents.filter(function(a){return a.sup_ok&&(!dep||a.d===dep)}).map(function(a){return {a:a,g:stats(x.k,a)}});
+    var P=cand.filter(function(c){return c.g.cours}).sort(function(p,q){return (q.g.vert-p.g.vert)||q.g.note-p.g.note});
+    P.forEach(function(c){var t=c.g.vert?"prime":"cours";if(st&&st!==t)return;PA.push(hd(x.k,c.a,c.g,t==="prime"?"Prime atteinte":"Prime en cours"));addBase(x.k,c.a,c.g)});
+    var teams={};x.r.agents.forEach(function(a){if(dep&&a.d!==dep)return;var k=a.d+"|"+a.s;(teams[k]=teams[k]||{d:a.d,s:a.s,n:0}).n++});
+    Object.keys(teams).sort(function(a,b){return teams[a].d<teams[b].d?-1:teams[a].d>teams[b].d?1:(teams[a].s<teams[b].s?-1:1)}).forEach(function(k){var T=teams[k];
+      var L=cand.filter(function(c){return c.a.d===T.d&&c.a.s===T.s}).sort(function(p,q){return (q.g.vert-p.g.vert)||(q.g.cours-p.g.cours)||q.g.note-p.g.note});
+      if(!L.length){MB.push([wlabel(x.k),dn(T.d),T.s,"—","","","","","",T.n,"Aucun agent n’a atteint l’objectif"]);return}
+      var c=L[0],stt=c.g.vert?"Prime atteinte":(c.g.cours?"Objectif atteint · prime en cours":"Objectif atteint");
+      MB.push([wlabel(x.k),dn(c.a.d),c.a.s,c.a.a,Math.round(c.g.ha*100)/100,c.a.obj,c.a.obj?Math.round(c.g.ha/c.a.obj*100):0,c.g.pt,c.g.rt,c.g.n,stt]);
+      BS.push(hd(x.k,c.a,c.g,stt,"Meilleur agent"));addBase(x.k,c.a,c.g)});
+    var bsup=x.r.bestS;if(bsup&&(!dep||bsup.d===dep))BS.push([wlabel(x.k),bsup.s,dn(bsup.d),bsup.s,Math.round(bsup.ha*100)/100,"","","","","","","Meilleur Superviseur"]);
+  });
   state.from=sv[0];state.to=sv[1];state.q=sv[2];
-  var A=[["Semaine","Agent","Département","Équipe","Superficie de la semaine (ha)","Objectif (ha)","Taux (%)","PVCL terminés (parcelles de la semaine)","RDC terminés (parcelles de la semaine)","Parcelles de la semaine","Statut"]];
-  X.all.slice().sort(function(p,q){return (p.w<q.w?-1:p.w>q.w?1:0)||(p.c===q.c?0:(p.c==="prime"?-1:1))||q.a.note-p.a.note}).forEach(function(o){var a=o.a;var q=wk(o.w,a);A.push([wlabel(o.w),a.a,dn(a.d),a.s,Math.round(q.ha*100)/100,a.obj,Math.round(a.pct),q.pt,q.rt,q.n,o.c==="prime"?"Prime atteinte":"Prime en cours"])});
-  var B=[["Agent","Département","Équipe","Primes atteintes","Primes en cours","Semaines"]];X.cum.forEach(function(g){B.push([g.a,dn(g.d),g.s,g.p,g.f,g.ws.join(" · ")])});
-  var C=[["Semaine","Département","Superviseur (prime atteinte)"]].concat(X.sup);
-  var D=[["Semaine","Département","Équipe","Meilleur agent","Superficie (ha)","Objectif (ha)","Taux (%)","PVCL terminés","RDC terminés","Demandes","Statut"]];
-  (X.bt||[]).forEach(function(z){var a=z.o.a;if(!a){D.push([z.w,dn(z.o.d),z.o.s,"—","","","","","",z.o.n,btStat(z.o)]);return}var q=wk(z.k,a);D.push([z.w,dn(a.d),a.s,a.a,Math.round(q.ha*100)/100,a.obj,Math.round(a.pct),q.pt,q.rt,q.n,btStat(z.o)])});
+  if(!PA.length&&!MB.length){flash("Aucune prime à exporter pour ce filtre.","err");return}
+  var H1=["Semaine","Agent","Département","Équipe","Superficie (ha)","Objectif (ha)","Taux (%)","PVCL terminés","RDC terminés","Demandes","Statut","Statut Agent"];
+  var H2=["Semaine","Département","Équipe","Meilleur agent","Superficie (ha)","Objectif (ha)","Taux (%)","PVCL terminés","RDC terminés","Demandes","Statut"];
+  var H3=["Semaine","Date de création","N° demande","Agent","Équipe","Département","Superficie (ha)","PVCL","RDC"];
   var wb=XLSX.utils.book_new();
-  [["Primes par semaine",A,[18,34,14,26,14,12,9,13,13,10,16]],["Parcelles de la semaine",[["Semaine","Date","N° demande","Agent","Équipe","Département","Superficie (ha)","PVCL","RDC"]].concat(PL),[18,12,18,34,26,14,14,12,12]],["Meilleur agent par équipe",D,[18,14,26,34,14,12,9,13,13,10,16]],["Cumul par agent",B,[34,14,26,15,15,60]],["Primes superviseurs",C,[18,14,34]]].forEach(function(z){var ws=XLSX.utils.aoa_to_sheet(z[1]);ws["!cols"]=z[2].map(function(w){return {wch:w}});ws["!freeze"]={xSplit:0,ySplit:1};XLSX.utils.book_append_sheet(wb,ws,z[0])});
+  [["Prime_agent",[H1].concat(PA,BS),[19,38,16,26,15,13,10,15,14,12,30,22]],["Meilleur_agent",[H2].concat(MB),[19,14,26,38,15,13,10,15,14,12,34]],["Base_demandes",[H3].concat(BASE),[22,16,18,38,26,14,15,12,12]]].forEach(function(z){var ws=XLSX.utils.aoa_to_sheet(z[1]);ws["!cols"]=z[2].map(function(w){return {wch:w}});ws["!autofilter"]={ref:ws["!ref"]};XLSX.utils.book_append_sheet(wb,ws,z[0])});
   var d=new Date().toISOString().slice(0,10),nm="Primes_"+(X.dep||"TOUS")+"_"+d+".xlsx";
   var out=XLSX.write(wb,{bookType:"xlsx",type:"array"});
   Promise.resolve(saveFile(nm,new Uint8Array(out),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).then(function(){flash("Fichier Excel prêt : "+nm,"ok")},function(er){if(er&&er.code==="declined")return;flash("Export impossible : "+((er&&er.message)||er),"err")});
@@ -1046,7 +1058,7 @@ function tPrime(){
   });
   var C0=Object.keys(cum).map(function(k){return cum[k]}).sort(function(a,b){return b.p-a.p||b.f-a.f||(a.a<b.a?-1:1)});
   var supL=[];W.forEach(function(x){x.r.sups.forEach(function(q){if(q.classe==="vert"&&(!dep||q.d===dep))supL.push([wlabel(x.k),dn(q.d),q.s])})});
-  PRIME_X={all:all,cum:C0,sup:supL,dep:dep,st:st};
+  PRIME_X={all:all,cum:C0,sup:supL,dep:dep,st:st,W:W.slice().reverse()};
   var nP=all.filter(function(o){return o.c==="prime"}).length,nF=all.length-nP;
   var sup=0;W.forEach(function(x){x.r.sups.forEach(function(q){if(q.classe==="vert"&&(!dep||q.d===dep))sup++})});
   var h='<div class="cards kpis">'
